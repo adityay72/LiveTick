@@ -1,0 +1,101 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Data Files
+*.ndjson
+*.db
+*.sqlite
+*.sqlite3
+data/
+live/
+sample.ndjson
+temp_trades.ndjson
+
+# Logs
+*.log
+
+# Documentation (exclude all except main README)
+*.md
+!README.md
+
+# Old/Unused Code Files (not in demo)
+app.py
+app_realtime.py
+app_folder_watch.py
+data_viewer.py
+launcher.py
+test_format.py
+dashboard_live.py
+
+# Source utilities (if not needed)
+src/ingestion.py
+src/storage.py
+src/analytics.py
+
+# Jupyter Notebooks
+*.ipynb
+.ipynb_checkpoints/
+
+# Environment variables
+.env
+.env.local
+
+# OS
+Thumbs.db
+desktop.ini
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+temp/
+tmp/
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# pytest
+.pytest_cache/
+
+# mypy
+.mypy_cache/
+
+# CSV exports from analysis
+spread_*.csv
+signals_*.csv

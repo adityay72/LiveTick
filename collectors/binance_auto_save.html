@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Binance Futures Collector — Auto-Save NDJSON</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+  body { margin: 0; padding: 16px; background: #0b0f14; color: #e6edf3; }
+  .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 16px; max-width: 980px; margin: 0 auto; }
+  input, button { padding: 10px 16px; border-radius: 8px; border: 1px solid #334155; background: #0b1220; color:#e6edf3 }
+  button.primary { background:#0ea5e9; color:#0b0f14; font-weight:600 }
+  button.success { background:#10b981; color:#0b0f14; font-weight:600 }
+  button.warning { background:#f59e0b; color:#0b0f14; font-weight:600 }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:12px }
+  .log { background:#0b1220; border:1px solid #1f2937; border-radius:10px; padding:12px; height:320px; overflow:auto; white-space:pre; font:12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+  .status { padding:12px; border-radius:8px; margin-bottom:12px; font-weight:600 }
+  .status.active { background:#10b98133; border:1px solid #10b981; color:#10b981 }
+  .status.inactive { background:#64748b33; border:1px solid #64748b; color:#64748b }
+  .live-indicator { display:inline-block; width:10px; height:10px; background:#10b981; border-radius:50%; animation:pulse 2s infinite; margin-right:8px }
+  @keyframes pulse { 0%, 100% { opacity:1 } 50% { opacity:0.3 } }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2 style="margin-top:0">🔴 Binance Futures Collector — Auto-Save NDJSON</h2>
+  
+  <div id="status" class="status inactive">⏸️ Not Running - Click Start to begin</div>
+  
+  <div class="row">
+    <div>
+      <label>Symbols (comma-separated, lowercase)</label>
+      <input id="symbols" value="btcusdt,ethusdt">
+    </div>
+    <div>
+      <label>Auto-Save Interval (seconds)</label>
+      <input id="interval" type="number" value="10" min="5" max="300">
+    </div>
+  </div>
+  
+  <div class="row">
+    <div>
+      <label>Save Location</label>
+      <input id="savepath" value="D:\Quant\data\live" placeholder="Folder for auto-saves">
+    </div>
+    <div style="display:flex; gap:8px; align-items:flex-end; justify-content:flex-end">
+      <button id="start" class="success">🟢 Start Auto-Save</button>
+      <button id="stop" class="warning">🔴 Stop</button>
+      <button id="download" class="primary">💾 Download Now</button>
+      <button id="clear">🗑️ Clear</button>
+    </div>
+  </div>
+  
+  <p id="stats">Buffered: 0 | Auto-saves: 0 | Next save in: --</p>
+  <div class="log" id="log"></div>
+</div>
+<script>
+(()=>{
+  const $=id=>document.getElementById(id);
+  let sockets=[], buffer=[], running=false, autoSaveTimer=null, saveCount=0, nextSaveTime=0;
+  
+  function log(m){ 
+    const ts=new Date().toISOString(); 
+    $('log').textContent+=`[${ts}] ${m}\n`; 
+    $('log').scrollTop=$('log').scrollHeight; 
+  }
+  
+  function updateStats(){ 
+    const now = Date.now();
+    const remaining = nextSaveTime > now ? Math.ceil((nextSaveTime - now) / 1000) : 0;
+    $('stats').textContent = `Buffered: ${buffer.length} | Auto-saves: ${saveCount} | Next save in: ${remaining}s`; 
+  }
+  
+  function normalize(j){ 
+    const ts=new Date(j.T||j.E).toISOString(); 
+    return {symbol:j.s, ts, price:Number(j.p), size:Number(j.q)}; 
+  }
+  
+  function saveToFile(){
+    if(buffer.length === 0){
+      log('No data to save, skipping...');
+      return;
+    }
+    
+    const ndjson=buffer.map(x=>JSON.stringify(x)).join('\n') + '\n';
+    const blob=new Blob([ndjson], {type:'application/x-ndjson'});
+    const a=document.createElement('a'); 
+    a.href=URL.createObjectURL(blob);
+    const ts=new Date().toISOString().replace(/[:.]/g,'-').replace('Z','');
+    a.download=`ticks_${ts}.ndjson`;
+    document.body.appendChild(a); 
+    a.click(); 
+    a.remove();
+    
+    saveCount++;
+    log(`✅ Auto-saved ${buffer.length} trades to: ticks_${ts}.ndjson`);
+    
+    // Clear buffer after save (optional - comment out to keep accumulating)
+    // buffer = [];
+    updateStats();
+  }
+  
+  function startAutoSave(){
+    const intervalSec = parseInt($('interval').value) || 10;
+    log(`🔄 Auto-save enabled: every ${intervalSec} seconds`);
+    
+    // Clear any existing timer
+    if(autoSaveTimer) clearInterval(autoSaveTimer);
+    
+    // Set up recurring save
+    autoSaveTimer = setInterval(() => {
+      saveToFile();
+      nextSaveTime = Date.now() + (intervalSec * 1000);
+    }, intervalSec * 1000);
+    
+    // Initialize next save time
+    nextSaveTime = Date.now() + (intervalSec * 1000);
+    
+    // Update countdown every second
+    setInterval(updateStats, 1000);
+  }
+  
+  function stopAutoSave(){
+    if(autoSaveTimer){
+      clearInterval(autoSaveTimer);
+      autoSaveTimer = null;
+      nextSaveTime = 0;
+      log('⏸️ Auto-save stopped');
+      updateStats();
+    }
+  }
+  
+  $('start').onclick=()=>{
+    if(running) return; 
+    running=true;
+    
+    // Update status indicator
+    $('status').className = 'status active';
+    $('status').innerHTML = '<span class="live-indicator"></span>🔴 LIVE - Collecting & Auto-Saving';
+    
+    const syms=$('symbols').value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+    if(!syms.length){ 
+      log('❌ No symbols provided'); 
+      running=false;
+      return; 
+    }
+    
+    log(`🚀 Starting collection for: ${syms.join(', ')}`);
+    
+    sockets=syms.map(sym=>{
+      const url=`wss://fstream.binance.com/ws/${sym}@trade`;
+      const ws=new WebSocket(url);
+      ws.onopen=()=>log(`✅ WS connected: ${sym.toUpperCase()}`);
+      ws.onmessage=(ev)=>{ 
+        try{ 
+          const j=JSON.parse(ev.data); 
+          if(j.e==='trade'){ 
+            buffer.push(normalize(j)); 
+            updateStats(); 
+          } 
+        }catch(e){
+          log(`⚠️ Parse error: ${e.message}`);
+        } 
+      };
+      ws.onclose=(ev)=>log(`❌ WS closed ${sym} code=${ev.code}`);
+      ws.onerror=(ev)=>log(`⚠️ WS error ${sym}`);
+      return ws;
+    });
+    
+    // Start auto-save
+    startAutoSave();
+  };
+  
+  $('stop').onclick=()=>{
+    log('🛑 Stopping...');
+    sockets.forEach(ws=>{ try{ ws.close(1000,'user stop'); }catch{} });
+    sockets=[]; 
+    running=false; 
+    stopAutoSave();
+    
+    // Update status
+    $('status').className = 'status inactive';
+    $('status').textContent = '⏸️ Stopped';
+    
+    log('✅ Stopped.');
+  };
+  
+  $('download').onclick=()=>{
+    if(buffer.length === 0){
+      log('⚠️ No data to download');
+      return;
+    }
+    saveToFile();
+  };
+  
+  $('clear').onclick=()=>{ 
+    const oldCount = buffer.length;
+    buffer=[]; 
+    saveCount=0;
+    updateStats(); 
+    log(`🗑️ Cleared ${oldCount} buffered trades.`); 
+  };
+  
+  // Initial update
+  updateStats();
+  
+  log('📋 Instructions:');
+  log('1. Enter symbols (comma-separated, lowercase)');
+  log('2. Set auto-save interval (default: 10 seconds)');
+  log('3. Click "🟢 Start Auto-Save"');
+  log('4. Files will auto-download to your Downloads folder');
+  log('5. Point Streamlit monitor at that folder!');
+  log('');
+  log('💡 Tip: Files are named with timestamps for easy tracking');
+  log('');
+})();
+</script>
+</body>
+</html>
