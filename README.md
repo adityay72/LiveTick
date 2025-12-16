@@ -4,7 +4,10 @@ A production-grade quantitative trading system for pairs trading with live Kalma
 
 ## Video Demo
 
-[Add your demo video or screenshots here]
+
+
+https://github.com/user-attachments/assets/b374bb87-019e-4145-b21b-7e9cb4deab99
+
 
 ---
 
@@ -541,5 +544,6 @@ This project was developed with assistance from ChatGPT (Claude Sonnet 4.5) for 
 - "What are typical Z-score entry/exit thresholds used in academic pairs trading research?"
 - "How to determine if two assets are suitable for statistical arbitrage?"
 - "What risk management techniques are essential for mean-reversion strategies?"
+
 
 
